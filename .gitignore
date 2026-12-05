@@ -1,0 +1,15 @@
+# Dados grandes (não cabem no GitHub, limite de 100 MB por arquivo)
+*.dat
+*.yuv
+bmais_c.zip
+
+# Enunciado (fica só local)
+*.pdf
+
+# Executáveis compilados
+/recuperar
+/player
+*.o
+
+# Anotações locais de aprendizado
+.vibe-wise/
