@@ -9,7 +9,7 @@
   <img alt="C" src="https://img.shields.io/badge/linguagem-C-00599C?logo=c&logoColor=white">
   <img alt="SDL2" src="https://img.shields.io/badge/SDL-2-1E90FF">
   <img alt="Formato" src="https://img.shields.io/badge/v%C3%ADdeo-yuv420p%204K%20%40%2030fps-8A2BE2">
-  <img alt="Status" src="https://img.shields.io/badge/status-em%20andamento-orange">
+  <img alt="Status" src="https://img.shields.io/badge/status-falta%20o%20v%C3%ADdeo-yellow">
 </p>
 
 ---
@@ -30,9 +30,9 @@ função de busca da árvore B+.
 |:-----:|-----------|:------:|
 | 0 | Ambiente: SDL2 instalado e player de exemplo funcionando | ✅ |
 | 1 | **Recuperação**: reconstruir o `.yuv` a partir das chaves da árvore | ✅ |
-| 2 | **Player SDL** lendo os frames direto da árvore B+ | ⏳ |
-| 3 | **Funcionalidades extras** no player | ⏳ |
-| 4 | Texto descritivo e vídeo de demonstração | ⏳ |
+| 2 | **Player SDL** lendo os frames direto da árvore B+, a 30 fps | ✅ |
+| 3 | **Extras**: tabela de dispersão, retroceder, sentido inverso, fps, espelhar, filtros | ✅ |
+| 4 | Makefile e [texto descritivo](TEXTO.md) ✅ · vídeo de demonstração | ⏳ |
 
 ## 🌳 Como o vídeo está guardado
 
@@ -82,8 +82,9 @@ para chave = 0, 1, 2, ...
 - **Condição de parada**: as chaves são sequenciais, então a primeira chave inexistente
   marca o fim. No final o programa confere se o total de bytes fecha em frames inteiros.
 - **`tamanhoDados`**: grava apenas os bytes válidos de cada item, e não sempre 1024.
-- **Somente leitura**: a árvore é aberta com `fopen(..., "rb")` por uma função própria,
-  sem usar `bmais_abrir`, que abre em `"r+b"` e pode criar ou zerar o arquivo com `"w+b"`.
+- **Somente leitura**: a árvore é aberta com `fopen(..., "rb")` pela função acrescentada
+  `bmais_abrir_leitura`, e não por `bmais_abrir`, que abre em `"r+b"` e pode criar ou zerar
+  o arquivo com `"w+b"`.
   Assim, nenhum erro de código consegue alterar o `arquivo.dat`.
 
 **Resultado**
@@ -94,6 +95,64 @@ Bytes gravados:     3.732.480.000
 Frames:             300 (sobra 0 bytes)
 Tempo:              ~1m45s
 ```
+
+## ▶️ Etapa 2: player lendo direto da árvore
+
+O player (`src/player.c`) é o player de exemplo com uma troca: no lugar do `fread` no
+`.yuv`, cada frame é **montado por buscas na árvore**.
+
+```
+frame N → chaves N×12150 … N×12150 + 12149
+para i de 0 até 12149:
+    item = busca(N×12150 + i)
+    copia item.dados para frame + i×1024
+```
+
+**O problema da velocidade.** Cada busca desce 4 níveis (raiz → interno → interno → folha)
+e lê um nó **inteiro** de 104 KB em cada um. São cerca de 5 GB copiados por frame, e um
+frame levava **~300 ms** (~3 fps). Para 30 fps, o limite é 33 ms.
+
+**Solução em duas partes:**
+
+1. **Última folha guardada.** Chaves consecutivas ficam na mesma folha (~51 por folha).
+   `bmais_buscar_folha` devolve a folha inteira. O player guarda essa folha e só desce a
+   árvore de novo quando a chave sai dela: **238 descidas por frame em vez de 12.150**.
+2. **Tabela de dispersão de nós internos.** Mesmo assim, cada descida relia a raiz e os
+   nós internos. Uma tabela de dispersão guarda esses nós em memória:
+   - chave = número do nó no arquivo; função de dispersão = `número % 2053` (primo);
+   - colisões resolvidas por **encadeamento separado** (lista ligada em cada posição);
+   - só os **1.429 nós internos** (~149 MB) são guardados. As 71.470 folhas ocupariam ~7,4 GB;
+   - a tabela devolve um **ponteiro** para o nó, e não uma cópia de 104 KB.
+
+| | só `bmais_buscar` | + última folha | + tabela de dispersão |
+|---|---|---|---|
+| montar um frame | ~300 ms | ~35–44 ms | **~15–18 ms** |
+| fps | ~3 | ~18–27 | **30** |
+
+O fim do vídeo é detectado com a ideia da Etapa 1: o frame N existe se a sua última chave
+existe. O player conta os frames ao abrir (300) e dá a volta nas duas pontas.
+
+Conferência: os frames montados pelo player são idênticos byte a byte aos do
+`recuperado.yuv`.
+
+## ✨ Etapa 3: funcionalidades extras
+
+| Tecla | Ação |
+|:-----:|------|
+| `Espaço` | pausa / continua |
+| `←` `→` | volta / avança 1 segundo (30 frames) |
+| `,` `.` | volta / avança 1 frame (útil com o vídeo pausado) |
+| `R` | reproduz de trás para frente (liga/desliga) |
+| `↑` `↓` | aumenta / diminui a taxa de quadros, de 5 em 5 (1 a 60 fps) |
+| `V` `H` | inverte a imagem na vertical / espelha na horizontal |
+| `F` | troca o filtro: nenhum → cinza → negativo → sépia |
+| `Esc` `Q` | sai |
+
+O título da janela mostra o frame atual, o fps, o sentido e o filtro. Os filtros mexem
+direto nos planos do yuv420p: **cinza** põe U = V = 128 (sem cor), **negativo** faz
+`255 − x` em todos os bytes e **sépia** mantém o brilho (Y) com uma cor fixa.
+
+A tabela de dispersão da Etapa 2 também conta como extra.
 
 ## 🛠️ Como compilar e rodar
 
@@ -106,21 +165,19 @@ sudo dnf install gcc sdl2-compat-devel
 Os arquivos `arquivo.dat` e `raizABM.dat` não estão no repositório porque são grandes
 demais. Coloque-os na raiz do projeto.
 
-**Recuperar o vídeo**
-
 ```bash
-gcc -Wall -Wextra -O2 src/recuperar.c src/bmais.c src/pilha.c -o recuperar
-./recuperar arquivo.dat raizABM.dat recuperado.yuv
+make                                           # compila recuperar e player
+./player arquivo.dat raizABM.dat               # Etapa 2/3: toca direto da árvore (30 fps)
+./player arquivo.dat raizABM.dat 15            # ... começando em outra taxa de quadros
+./recuperar arquivo.dat raizABM.dat recuperado.yuv   # Etapa 1: gera o .yuv
 ```
 
-**Assistir com o player de referência**
+Player de exemplo do professor, para comparar com o `.yuv` recuperado:
 
 ```bash
-gcc referencia/yuv420p_player_sdl.c -o player $(pkg-config --cflags --libs sdl2)
-./player recuperado.yuv 3840 2160 30
+make referencia
+./player_referencia recuperado.yuv 3840 2160 30
 ```
-
-Controles: `Espaço` pausa, `Esc` ou `Q` sai.
 
 ## 📁 Estrutura
 
@@ -128,14 +185,19 @@ Controles: `Espaço` pausa, `Esc` ou `Q` sai.
 .
 ├── src/
 │   ├── recuperar.c        # Etapa 1: recupera o vídeo da árvore
-│   ├── bmais.c / bmais.h  # Árvore B+ em disco (fornecida pelo professor)
+│   ├── player.c           # Etapas 2 e 3: player SDL lendo da árvore + extras
+│   ├── bmais.c / bmais.h  # Árvore B+ em disco (do professor) + funções acrescentadas
 │   └── pilha.c / pilha.h  # Pilha usada pela B+ (fornecida pelo professor)
 ├── referencia/
 │   └── yuv420p_player_sdl.c  # Player yuv420p de exemplo (fornecido pelo professor)
+├── Makefile
+├── TEXTO.md               # Texto descritivo da entrega
 └── README.md
 ```
 
 ## 🙏 Créditos
 
 A implementação da árvore B+ (`bmais.c`, `pilha.c`) e o player de exemplo foram
-fornecidos pelo professor da disciplina como material do trabalho.
+fornecidos pelo professor da disciplina como material do trabalho. As funções originais da
+B+ não foram alteradas. Foram acrescentadas `bmais_abrir_leitura`, `bmais_buscar_folha`,
+`bmais_liberar_tabela` e a tabela de dispersão, todas marcadas no código como "Acrescentado".

@@ -9,6 +9,7 @@ bmais_c.zip
 # Executáveis compilados
 /recuperar
 /player
+/player_referencia
 *.o
 
 # Anotações locais de aprendizado
