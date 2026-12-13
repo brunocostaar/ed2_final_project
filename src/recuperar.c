@@ -15,38 +15,6 @@
 #define ALTURA 2160
 #define TAMANHO_FRAME ((long long)LARGURA * ALTURA * 3 / 2)
 
-/*
- * Abre a arvore SOMENTE PARA LEITURA.
- * Nao usamos bmais_abrir porque ela abre em "r+b" (permite escrita) e, se
- * falhar, em "w+b" (que apaga o arquivo). Com "rb" o sistema operacional
- * impede qualquer escrita. bmais_buscar so faz fseek/fread, entao funciona.
- */
-static bool abrir_somente_leitura(BMais *arvore, const char *dados,
-                                  const char *raiz)
-{
-    arvore->dados = fopen(dados, "rb");
-    if (!arvore->dados)
-        return false;
-
-    /* raizABM.dat guarda um unico int: o numero do no raiz. */
-    FILE *arquivo_raiz = fopen(raiz, "rb");
-    if (!arquivo_raiz) {
-        fclose(arvore->dados);
-        return false;
-    }
-    bool leu = fread(&arvore->raiz, sizeof arvore->raiz, 1, arquivo_raiz) == 1;
-    fclose(arquivo_raiz);
-    if (!leu) {
-        fclose(arvore->dados);
-        return false;
-    }
-
-    /* Nao precisamos manter o arquivo da raiz aberto: so lemos uma vez. */
-    arvore->arquivo_raiz = NULL;
-    arvore->nome_dados[0] = '\0';
-    return true;
-}
-
 int main(int argc, char **argv)
 {
     if (argc != 4) {
@@ -56,7 +24,7 @@ int main(int argc, char **argv)
     }
 
     BMais arvore;
-    if (!abrir_somente_leitura(&arvore, argv[1], argv[2])) {
+    if (!bmais_abrir_leitura(&arvore, argv[1], argv[2])) {
         fprintf(stderr, "Erro ao abrir a arvore (%s, %s)\n", argv[1], argv[2]);
         return 1;
     }

@@ -1,6 +1,7 @@
 #include "bmais.h"
 #include "pilha.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 #define NULO (-1)
@@ -395,6 +396,37 @@ bool bmais_abrir(BMais *a, const char *dados, const char *raiz)
     return true;
 }
 
+/*
+ * Acrescentado (nao faz parte do codigo original).
+ * Abre a arvore SOMENTE PARA LEITURA. bmais_abrir abre em "r+b" (permite
+ * escrita) e, se falhar, em "w+b" (que apaga o arquivo). Com "rb" o sistema
+ * operacional impede qualquer escrita. As buscas so fazem fseek/fread.
+ */
+bool bmais_abrir_leitura(BMais *a, const char *dados, const char *raiz)
+{
+    a->dados = fopen(dados, "rb");
+    if (!a->dados)
+        return false;
+
+    /* raizABM.dat guarda um unico int: o numero do no raiz. */
+    FILE *arquivo_raiz = fopen(raiz, "rb");
+    if (!arquivo_raiz) {
+        fclose(a->dados);
+        return false;
+    }
+    bool leu = fread(&a->raiz, sizeof a->raiz, 1, arquivo_raiz) == 1;
+    fclose(arquivo_raiz);
+    if (!leu) {
+        fclose(a->dados);
+        return false;
+    }
+
+    /* O arquivo da raiz nao fica aberto: so lemos uma vez. */
+    a->arquivo_raiz = NULL;
+    a->nome_dados[0] = '\0';
+    return true;
+}
+
 void bmais_fechar(BMais *a)
 {
     if (a->dados)
@@ -431,6 +463,116 @@ bool bmais_buscar(BMais *a, int chave, tItem *item)
         while (teto < noAtual.n && chave >= noAtual.chaves[teto])
             teto++;
         posAtual = noAtual.filhos[teto];
+    }
+    return false;
+}
+
+/*
+ * ---- Acrescentado para o player: tabela de dispersao de nos internos ----
+ *
+ * Toda busca comeca na raiz e passa pelos mesmos poucos nos internos
+ * (a arvore tem 1.429 internos e 71.470 folhas). Em vez de reler esses
+ * nos do disco a cada busca, guardamos na memoria cada no interno ja lido.
+ *
+ * Tabela de dispersao com encadeamento separado:
+ *   - chave da tabela: o numero do no no arquivo;
+ *   - funcao de dispersao: numero % TAM_TABELA;
+ *   - colisoes: os nos que caem na mesma posicao formam uma lista ligada.
+ * TAM_TABELA e primo e maior que o numero de internos (fator de carga < 1),
+ * entao cada lista tem em media menos de 1 elemento.
+ *
+ * So guardamos nos internos: todos juntos ocupam ~149 MB. As folhas
+ * ocupariam ~7,4 GB, e cada folha so e usada uma vez seguida pelo player.
+ *
+ * A tabela devolve PONTEIRO para o no guardado, e nao uma copia: copiar
+ * 104 KB a cada passo da descida custaria quase o mesmo que ler do disco.
+ */
+#define TAM_TABELA 2053
+
+typedef struct Entrada {
+    int numero;            /* numero do no no arquivo (a chave da tabela) */
+    tNo no;                /* o no guardado */
+    struct Entrada *prox;  /* proxima entrada da mesma posicao (colisao) */
+} Entrada;
+
+static Entrada *tabela[TAM_TABELA];
+
+static int dispersao(int numero)
+{
+    return numero % TAM_TABELA;
+}
+
+static const tNo *tabela_buscar(int numero)
+{
+    for (Entrada *e = tabela[dispersao(numero)]; e; e = e->prox)
+        if (e->numero == numero)
+            return &e->no;
+    return NULL;
+}
+
+/* Guarda uma copia do no e devolve o ponteiro para ela (NULL sem memoria). */
+static const tNo *tabela_inserir(int numero, const tNo *no)
+{
+    Entrada *e = malloc(sizeof *e);
+    if (!e)
+        return NULL;
+    e->numero = numero;
+    e->no = *no;
+    int pos = dispersao(numero);
+    e->prox = tabela[pos]; /* insere no inicio da lista */
+    tabela[pos] = e;
+    return &e->no;
+}
+
+void bmais_liberar_tabela(void)
+{
+    for (int i = 0; i < TAM_TABELA; i++) {
+        Entrada *e = tabela[i];
+        while (e) {
+            Entrada *prox = e->prox;
+            free(e);
+            e = prox;
+        }
+        tabela[i] = NULL;
+    }
+}
+
+/*
+ * Desce a arvore como bmais_buscar; a diferenca e que, ao achar a chave,
+ * copia a folha inteira (todos os seus itens) em vez de um item so.
+ * Nos internos vem da tabela de dispersao; so as folhas sao lidas do disco.
+ */
+bool bmais_buscar_folha(BMais *a, int chave, tFolha *folha)
+{
+    tNo lido; /* onde cai um no lido do disco */
+    int posAtual = a->raiz;
+
+    while (posAtual != NULO) {
+        const tNo *noAtual = tabela_buscar(posAtual);
+        if (!noAtual) {
+            if (!ler_no(a, posAtual, &lido))
+                return false;
+            noAtual = &lido;
+            /* No interno lido pela 1a vez: guarda para as proximas buscas. */
+            if (!lido.eh_folha && !(noAtual = tabela_inserir(posAtual, &lido)))
+                return false;
+        }
+
+        int teto = 0;
+        if (noAtual->eh_folha) {
+            while (teto < noAtual->n && noAtual->itens[teto].chave < chave)
+                teto++;
+            if (teto < noAtual->n && noAtual->itens[teto].chave == chave) {
+                folha->n = noAtual->n;
+                memcpy(folha->itens, noAtual->itens,
+                       (size_t)noAtual->n * sizeof noAtual->itens[0]);
+                return true;
+            }
+            return false;
+        }
+        while (teto < noAtual->n && chave >= noAtual->chaves[teto])
+            teto++;
+        posAtual = noAtual->filhos[teto];
     }
     return false;
 }
