@@ -166,10 +166,10 @@ Os arquivos `arquivo.dat` e `raizABM.dat` não estão no repositório porque sã
 demais. Coloque-os na raiz do projeto.
 
 ```bash
-make                                           # compila recuperar e player
-./player arquivo.dat raizABM.dat               # Etapa 2/3: toca direto da árvore (30 fps)
-./player arquivo.dat raizABM.dat 15            # ... começando em outra taxa de quadros
-./recuperar arquivo.dat raizABM.dat recuperado.yuv   # Etapa 1: gera o .yuv
+make run            # compila e toca o vídeo direto da árvore (30 fps)
+make run FPS=15     # ... começando em outra taxa de quadros
+make recuperado     # Etapa 1: gera recuperado.yuv a partir da árvore
+make                # só compila (recuperar e player)
 ```
 
 Player de exemplo do professor, para comparar com o `.yuv` recuperado:
