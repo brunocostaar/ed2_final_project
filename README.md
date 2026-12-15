@@ -6,10 +6,14 @@
 </p>
 
 <p align="center">
+  <b>Grupo:</b> Bruno Costa, Jorge Alberto, Maria Eduarda Tavares e Caio César
+</p>
+
+<p align="center">
   <img alt="C" src="https://img.shields.io/badge/linguagem-C-00599C?logo=c&logoColor=white">
   <img alt="SDL2" src="https://img.shields.io/badge/SDL-2-1E90FF">
   <img alt="Formato" src="https://img.shields.io/badge/v%C3%ADdeo-yuv420p%204K%20%40%2030fps-8A2BE2">
-  <img alt="Status" src="https://img.shields.io/badge/status-falta%20o%20v%C3%ADdeo-yellow">
+  <img alt="Status: concluído" src="https://img.shields.io/badge/status-conclu%C3%ADdo-brightgreen">
 </p>
 
 ---
@@ -32,7 +36,7 @@ função de busca da árvore B+.
 | 1 | **Recuperação**: reconstruir o `.yuv` a partir das chaves da árvore | ✅ |
 | 2 | **Player SDL** lendo os frames direto da árvore B+, a 30 fps | ✅ |
 | 3 | **Extras**: tabela de dispersão, retroceder, sentido inverso, fps, espelhar, filtros | ✅ |
-| 4 | Makefile e [texto descritivo](TEXTO.md) ✅ · vídeo de demonstração | ⏳ |
+| 4 | [Makefile](Makefile), [texto descritivo](TEXTO.md) e vídeo de demonstração | ✅ |
 
 ## 🌳 Como o vídeo está guardado
 
